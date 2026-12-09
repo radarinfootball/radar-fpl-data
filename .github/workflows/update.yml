@@ -5,6 +5,11 @@ on:
     # Berjalan dua kali sehari (UTC). GitHub bisa menunda beberapa menit.
     - cron: "45 7,17 * * *"
   workflow_dispatch:
+    inputs:
+      team_id:
+        description: "Team ID FPL (opsional). Kalau diisi, squad tim ini disimpan ke picks/<ID>.json."
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -32,6 +37,17 @@ jobs:
           FPL_TEAM_ID: ${{ vars.FPL_TEAM_ID }}
         run: python scripts/build_data.py
 
+      - name: Ambil squad Team ID (opsional)
+        env:
+          TEAM_ID: ${{ github.event.inputs.team_id }}
+        run: |
+          TID=$(echo "$TEAM_ID" | tr -d '[:space:]')
+          if [ -n "$TID" ]; then
+            python scripts/fetch_picks.py "$TID"
+          else
+            echo "Team ID kosong, lewati."
+          fi
+
       - name: Validasi data.js sebelum commit
         run: |
           # File harus ada, tidak kosong, dan berisi struktur yang dibutuhkan app.
@@ -49,6 +65,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data.js
+          git add picks/ 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "Tidak ada perubahan."
           else
@@ -59,5 +76,11 @@ jobs:
       - name: Perbarui cache jsDelivr
         # Minta jsDelivr mengambil file terbaru, supaya app tidak menampilkan data lama.
         # Kalau gagal, data tetap sampai ke app setelah cache jsDelivr habis (±12 jam).
+        env:
+          TEAM_ID: ${{ github.event.inputs.team_id }}
         run: |
           curl -s -m 60 "https://purge.jsdelivr.net/gh/radarinfootball/radar-fpl-data@main/data.js" || echo "Purge gagal, lanjut saja."
+          TID=$(echo "$TEAM_ID" | tr -d '[:space:]')
+          if [ -n "$TID" ]; then
+            curl -s -m 60 "https://purge.jsdelivr.net/gh/radarinfootball/radar-fpl-data@main/picks/${TID}.json" || echo "Purge picks gagal, lanjut saja."
+          fi
