@@ -75,7 +75,8 @@ def build(team_id=""):
         try:
             h = json.loads(get_raw(f"/element-summary/{el['id']}/"))
             history = h.get("history", [])
-            last5 = history[-5:]
+            # Semua GW (dari GW1), supaya kartu pemain bisa menampilkan riwayat lengkap
+            last5 = history
             hist[str(el["id"])] = [
                 [
                     int(m["round"]),
@@ -92,6 +93,7 @@ def build(team_id=""):
                     int(m["saves"]),
                     int(m["defensive_contribution"]),
                     int(m["total_points"]),
+                    int(m.get("bonus", 0)),
                 ]
                 for m in last5
             ]
