@@ -32,6 +32,18 @@ jobs:
           FPL_TEAM_ID: ${{ vars.FPL_TEAM_ID }}
         run: python scripts/build_data.py
 
+      - name: Validasi data.js sebelum commit
+        run: |
+          # File harus ada, tidak kosong, dan berisi struktur yang dibutuhkan app.
+          test -s data.js || { echo "data.js kosong"; exit 1; }
+          head -c 40 data.js | grep -q "window.FPL_DATA=" || { echo "Format data.js tidak valid"; exit 1; }
+          grep -q '"bootstrap":' data.js || { echo "Bagian bootstrap tidak ada"; exit 1; }
+          grep -q '"hist":' data.js || { echo "Bagian hist tidak ada"; exit 1; }
+          SIZE=$(stat -c%s data.js)
+          echo "data.js valid, ukuran ${SIZE} byte"
+          # Kalau ukurannya terlalu kecil, kemungkinan besar ada yang gagal diambil.
+          if [ "$SIZE" -lt 500000 ]; then echo "data.js terlalu kecil (${SIZE} byte), batal commit"; exit 1; fi
+
       - name: Commit jika ada perubahan
         run: |
           git config user.name "github-actions[bot]"
@@ -43,3 +55,9 @@ jobs:
             git commit -m "Update data $(date -u +'%Y-%m-%d %H:%M UTC')"
             git push
           fi
+
+      - name: Perbarui cache jsDelivr
+        # Minta jsDelivr mengambil file terbaru, supaya app tidak menampilkan data lama.
+        # Kalau gagal, data tetap sampai ke app setelah cache jsDelivr habis (±12 jam).
+        run: |
+          curl -s -m 60 "https://purge.jsdelivr.net/gh/radarinfootball/radar-fpl-data@main/data.js" || echo "Purge gagal, lanjut saja."
